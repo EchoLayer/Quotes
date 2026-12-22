@@ -1,16 +1,83 @@
 <!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Quotes</title>
-</head>
-<body>
-  <main>
-    <h1>Quotes</h1>
-    <blockquote>
-      <p>“The journey of a thousand miles begins with one step.”</p>
-    </blockquote>
-  </main>
-</body>
-</html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Woodwork Quote Builder</title>
+<meta name="claude:search" content="A quoting calculator for small woodworking jobs. Add items, labor, delivery and discounts, check profit, copy a customer-ready quote and save past quotes.">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#eef1ec;--card:#fff;--ink:#1d2b24;--mute:#5d6b62;--line:#c5cec4;--acc:#2f6b4a;--warn:#a23b2a;color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#141b17;--card:#1d2621;--ink:#e6ede7;--mute:#9caba1;--line:#38463e;--acc:#7cc49a;--warn:#f08b78;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#141b17;--card:#1d2621;--ink:#e6ede7;--mute:#9caba1;--line:#38463e;--acc:#7cc49a;--warn:#f08b78;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+main{max-width:640px;margin:auto;padding:16px}
+h1,h2{font-family:Georgia,serif;margin:0 0 8px}h1{font-size:1.7rem}h2{font-size:1.15rem}
+section,details{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px;margin:12px 0}
+summary{cursor:pointer;font-weight:600}
+label{display:block;font-size:.85rem;color:var(--mute)}
+input,select,textarea,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px;width:100%}
+button{cursor:pointer;width:auto;border-color:var(--acc);color:var(--acc);font-weight:600;margin:6px 6px 0 0}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:8px}.wide{grid-column:1/-1}
+.item{border-top:1px solid var(--line);padding:12px 0}
+.warn{color:var(--warn);font-size:.9rem}
+.row{display:flex;justify-content:space-between;gap:8px}
+.total{font:700 2rem Georgia,serif;border-top:3px double var(--ink);margin-top:8px;padding-top:6px}
+textarea{min-height:240px}
+</style></head><body><main>
+<h1>Quote builder</h1>
+<details><summary>Your rates</summary><div class="g" id="set"></div></details>
+<section><h2>Customer</h2><div class="g" id="cust"></div></section>
+<section><h2>Items</h2><div id="items"></div>
+<select id="preset" aria-label="Item type"></select><button id="add">Add item</button></section>
+<section><h2>Extras</h2><div class="g" id="extra"></div></section>
+<section aria-live="polite"><h2>Totals</h2><div id="tot"></div></section>
+<section><h2>Message to customer</h2><textarea id="msg" readonly></textarea>
+<button id="copy">Copy quote</button><button id="save">Save quote</button><button id="new">Start new quote</button><div id="note" role="status"></div></section>
+<section><h2>Saved quotes</h2><div id="saved"></div></section>
+</main>
+<script>
+const P={"Planter bench":[10,4,350],"Firewood rack (small)":[10,1.5,50],"Kindling bundle":[.5,.2,8],"Custom job":[0,1,""]};
+const KEY="woodquotes";
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const money=n=>"$"+n.toFixed(2);
+const num=v=>Math.max(0,parseFloat(v)||0);
+const today=()=>new Date().toLocaleDateString();
+const blank=()=>({id:Date.now(),name:"",contact:"",job:"",items:[],miles:0,discount:0,deposit:50,days:14,status:"Draft"});
+let S={biz:"EchoLayer Woodworks",labor:20,overhead:10,markup:15,mile:.75,free:10},q=blank(),saved=[],ok=true;
+try{const d=JSON.parse(localStorage.getItem(KEY));if(d){S={...S,...d.S};saved=d.saved||[];q=d.q||q}}catch(e){ok=false}
+function store(){try{localStorage.setItem(KEY,JSON.stringify({S,q,saved}));ok=true}catch(e){ok=false}}
+function fields(el,obj,list){$(el).innerHTML=list.map(([k,l,t,w])=>`<label class="${w||""}">${l}<input data-o="${el}" data-k="${k}" type="${t||"number"}" min="0" step="any" value="${esc(obj[k])}"></label>`).join("")}
+function form(){
+fields("set",S,[["biz","Business name","text","wide"],["labor","Labor per hour ($)"],["overhead","Overhead for screws, stain, wear (%)"],["markup","Profit markup (%)"],["mile","Delivery per mile ($)"],["free","Free delivery miles"]]);
+fields("cust",q,[["name","Name","text"],["contact","Phone or message handle","text"],["job","Job notes (size, stain, pickup date)","text","wide"]]);
+fields("extra",q,[["miles","Delivery miles (round trip)"],["discount","Discount (%)"],["deposit","Deposit (%)"],["days","Quote good for (days)"]]);
+items()}
+function items(){$("items").innerHTML=q.items.map((it,i)=>`<div class="item g">${[["desc","Description","text","wide"],["qty","Quantity"],["price","Your price each ($), blank = calculated"],["mat","Materials each ($)"],["hrs","Hours each"]].map(([k,l,t,w])=>`<label class="${w||""}">${l}<input data-i="${i}" data-k="${k}" type="${t||"number"}" min="0" step="any" value="${esc(it[k])}"></label>`).join("")}<div class="wide" id="info${i}"></div><button data-del="${i}">Remove item</button></div>`).join("")||"<p>Pick an item type below to start.</p>"}
+function calc(){
+let sub=0,cost=0,hours=0;
+const lines=q.items.map((it,i)=>{const n=num(it.qty),m=num(it.mat)*(1+num(S.overhead)/100),base=m+num(it.hrs)*num(S.labor),floor=base*(1+num(S.markup)/100),each=it.price===""?floor:num(it.price);
+sub+=each*n;cost+=m*n;hours+=num(it.hrs)*n;
+const el=$("info"+i);if(el)el.innerHTML=`Line total ${money(each*n)}. Target price each ${money(floor)}.`+(each<floor?` <span class="warn">This price is under your target.</span>`:"");
+return{d:it.desc,n,each}});
+const del=Math.max(0,num(q.miles)-num(S.free))*num(S.mile),disc=sub*Math.min(100,num(q.discount))/100,total=sub-disc+del,dep=total*Math.min(100,num(q.deposit))/100;
+return{lines,sub,cost,hours,del,disc,total,dep}}
+function out(){const c=calc();
+const r=(a,b)=>`<div class="row"><span>${a}</span><span>${b}</span></div>`;
+const profit=c.total-c.cost-c.del;
+$("tot").innerHTML=r("Items",money(c.sub))+r("Discount","-"+money(c.disc))+r("Delivery",money(c.del))+`<div class="row total"><span>Total</span><span>${money(c.total)}</span></div>`+r("Deposit due",money(c.dep))+`<p>For your eyes only: ${money(profit)} left after materials, over ${c.hours.toFixed(1)} hours`+(c.hours?` (${money(profit/c.hours)} an hour).`:".")+` Delivery fee is left out, to cover gas.</p>`;
+$("msg").value=`${S.biz}\nQuote for ${q.name||"you"}, ${today()}\n\n`+c.lines.map(l=>`${l.n} x ${l.d}: ${money(l.each*l.n)}`).join("\n")+(c.disc?`\nDiscount: -${money(c.disc)}`:"")+(c.del?`\nDelivery: ${money(c.del)}`:"")+`\n\nTotal: ${money(c.total)}\nDeposit to start: ${money(c.dep)}`+(q.job?`\nNotes: ${q.job}`:"")+`\nGood for ${num(q.days)} days.\n\nReply to confirm and I'll get started.`;
+store();if(!ok)$("note").textContent="This browser isn't keeping saved data."}
+function list(){$("saved").innerHTML=saved.map((s,i)=>`<div class="item"><b>${esc(s.name||"No name")}</b>, ${money(s.total)}, ${esc(s.date)}<select data-status="${i}" aria-label="Status">${["Draft","Sent","Accepted","Paid","Declined"].map(x=>`<option ${x===s.status?"selected":""}>${x}</option>`).join("")}</select><button data-open="${i}">Open</button><button data-drop="${i}">Delete</button></div>`).join("")||"<p>No saved quotes yet.</p>";
+const paid=saved.filter(s=>s.status==="Paid").reduce((a,s)=>a+s.total,0);if(saved.length)$("saved").insertAdjacentHTML("afterbegin",`<p>Paid so far: ${money(paid)}</p>`)}
+$("preset").innerHTML=Object.keys(P).map(k=>`<option>${k}</option>`).join("");
+document.addEventListener("input",e=>{const t=e.target,d=t.dataset;if(d.status){saved[d.status].status=t.value;store();list();return}if(!d.k)return;const o=d.i!==undefined?q.items[d.i]:d.o==="set"?S:q;o[d.k]=t.value;out()});
+document.addEventListener("click",e=>{const t=e.target,d=t.dataset;
+if(t.id==="add"){const k=$("preset").value,[mat,hrs,price]=P[k];q.items.push({desc:k,qty:1,mat,hrs,price});items();out()}
+if(d.del){q.items.splice(d.del,1);items();out()}
+if(t.id==="copy"){const m=$("msg"),fail=()=>{m.select();$("note").textContent="Text selected. Copy it from your menu."};try{navigator.clipboard.writeText(m.value).then(()=>$("note").textContent="Quote copied.",fail)}catch(x){fail()}}
+if(t.id==="save"){const c=calc(),old=saved.findIndex(s=>s.q.id===q.id),rec={name:q.name,total:c.total,date:today(),status:old<0?"Draft":saved[old].status,q:structuredClone(q)};old<0?saved.unshift(rec):saved[old]=rec;store();list();$("note").textContent=ok?"Quote saved.":"Couldn't save in this browser."}
+if(t.id==="new"){q=blank();form();out();$("note").textContent="New quote started."}
+if(d.open){q=structuredClone(saved[d.open].q);form();out();scrollTo(0,0)}
+if(d.drop){if(t.textContent==="Delete"){t.textContent="Tap again to delete";return}saved.splice(d.drop,1);store();list()}});
+form();out();list();
+</script></body></html>
